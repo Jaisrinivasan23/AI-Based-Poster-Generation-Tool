@@ -1,179 +1,330 @@
-# Poster Generation
+# AI-Based Poster Generation Tool
 
-AI-powered poster generation tool integrated with Topmate profiles. Create stunning posters for social media using profile data, AI-generated content, and customizable templates.
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.109+-009688.svg?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
+[![Next.js](https://img.shields.io/badge/Next.js-16.0+-black.svg?logo=next.js&logoColor=white)](https://nextjs.org/)
+[![Docker](https://img.shields.io/badge/Docker-Enabled-2496ED.svg?logo=docker&logoColor=white)](https://www.docker.com/)
+[![RedPanda](https://img.shields.io/badge/RedPanda-v23.3+-EE3424.svg)](https://redpanda.com/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15+-4169E1.svg?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Redis](https://img.shields.io/badge/Redis-7+-DC382D.svg?logo=redis&logoColor=white)](https://redis.io/)
+[![Playwright](https://img.shields.io/badge/Playwright-Rendering-2EAD33.svg?logo=playwright&logoColor=white)](https://playwright.dev/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-## Features
+An enterprise-ready, distributed, AI-powered poster and social media visual asset generation engine integrated with Topmate profiles. Create pixel-perfect posters, carousels, and banners using live profile data, AI prompt analysis, custom HTML/CSS templates, and massive parallel batch processing with real-time SSE progress streaming.
 
-- 🎨 **Single Poster Creation** - Generate personalized posters from Topmate profiles
--  **Smart Data Analysis** - AI analyzes your prompt to suggest relevant profile data
-- 🖼️ **Reference Image Support** - Upload design references or choose from templates
-- 📱 **Multiple Formats** - Instagram Square, Story, Carousel support
-- 🔄 **Bulk Generation** - Generate posters for multiple users via CSV
-- ☁️ **S3 Storage** - Automatic upload to AWS S3
-- 🔗 **Topmate Integration** - Direct integration with Topmate API
+---
 
-## Architecture
+## 🌟 Key Features
+
+- 🎨 **Single Poster & Carousel Generation**:
+  - Automatically fetches creator profile metrics, testimonials, badges, and services from Topmate.
+  - Multi-strategy generation via OpenRouter / Gemini models:
+    - **Strategy A (Reference-Faithful)**: Replicates design aesthetics and token hierarchy precisely.
+    - **Strategy B (Reference-Remix)**: Creative remix of layouts and typography.
+    - **Strategy C (AI Creative Director)**: Content-aware styling tailored specifically to the creator's niche.
+  - Multi-slide carousel creation with visual continuity across slides.
+
+- ⚡ **High-Throughput Distributed Bulk Generation**:
+  - Upload CSV spreadsheets containing hundreds of creator handles and custom placeholders.
+  - Asynchronous distributed job queue backed by **TaskIQ** workers and **RedPanda** (Kafka-compatible event streaming).
+  - Parallel background rendering powered by headless browser workers.
+
+- 📡 **Real-Time SSE Streaming**:
+  - Live progress tracking directly in the browser via Server-Sent Events (`/api/batch/jobs/{id}/stream`).
+  - Receive instant updates on item completion percentage, remaining items, and detailed log messages without polling.
+
+- 🛠️ **In-Browser Interactive Poster Editor (`/edit-poster`)**:
+  - Visual element tweaking, color adjustment, and font styling.
+  - Natural language AI revision chat to restyle or modify elements on the fly.
+  - Seamless save and re-export flow.
+
+- 📂 **Dynamic Template Management System (`/templates`)**:
+  - Upload, inspect, and preview HTML/CSS templates with dynamic `{{placeholder}}` detection.
+  - Version control for templates with one-click activation.
+  - Live preview with customizable dummy values before running live jobs.
+
+- 📊 **Batch Jobs & Campaigns Monitoring Hub (`/jobs`)**:
+  - Centralized dashboard to view all past and running batch campaigns.
+  - Real-time status indicators, item counts, success/failure metrics, and system health status (PostgreSQL, RedPanda, SSE connections).
+  - Inspect generated posters, download outputs, open posters directly in the editor, or view detailed worker logs.
+
+- 🖼️ **High-Fidelity Rendering & Multi-Format Export**:
+  - Pixel-perfect HTML-to-image rendering using **Playwright**.
+  - Export as high-resolution PNG (configurable 1x / 2x DPI scaling) or single / multi-page PDF.
+  - Direct integration with AWS S3 for public asset hosting.
+
+---
+
+## 🏛️ Architecture Overview
 
 ```
-├── frontend/          # Next.js 14 (TypeScript)
+                      ┌─────────────────────────────────────────┐
+                      │          Next.js Frontend (App Router)  │
+                      │  - Poster Creator  - Template Manager   │
+                      │  - Visual Editor   - Campaigns Hub      │
+                      └────────────────────┬────────────────────┘
+                                           │ HTTP / SSE Stream
+                                           ▼
+                      ┌─────────────────────────────────────────┐
+                      │          FastAPI Backend Service        │
+                      │  - Prompt Analyzer - Topmate Client     │
+                      │  - Template Engine - SSE Broadcast Hub  │
+                      └─────────┬──────────────┬────────────────┘
+                                │              │
+                Async Tasks via │              │ Event Pub/Sub
+                TaskIQ Broker   ▼              ▼
+           ┌──────────────────────┐         ┌────────────────────────┐
+           │     Redis Broker     │         │   RedPanda Streaming   │
+           └──────────┬───────────┘         └───────────┬────────────┘
+                      │                                 │
+                      ▼                                 ▼
+           ┌──────────────────────┐         ┌────────────────────────┐
+           │ TaskIQ Worker Pool   │◄────────┤   Parallel Consumers   │
+           │ (Playwright Renderers│         └────────────────────────┘
+           │  & OpenRouter AI)    │
+           └──────────┬───────────┘
+                      │
+         ┌────────────┴────────────┐
+         ▼                         ▼
+┌──────────────────┐      ┌──────────────────┐
+│ PostgreSQL Store │      │  AWS S3 Storage  │
+│ (Jobs, Templates,│      │ (Rendered PNGs & │
+│  Logs, Metrics)  │      │  PDFs on CDN)    │
+└──────────────────┘      └──────────────────┘
+```
+
+---
+
+## 📁 Repository Structure
+
+```
+.
+├── backend/                  # FastAPI Python backend
 │   ├── app/
-│   │   ├── components/   # React components
-│   │   ├── lib/          # Utility functions
-│   │   └── types/        # TypeScript types
-│   └── package.json
-│
-├── backend/           # FastAPI (Python)
+│   │   ├── models/           # Pydantic data schemas
+│   │   ├── routers/          # API route definitions
+│   │   ├── services/         # Core business logic (AI, DB, S3, Playwright)
+│   │   ├── tasks/            # TaskIQ async background worker tasks
+│   │   ├── config.py         # App configuration & environment settings
+│   │   └── main.py           # FastAPI entry point & lifespan manager
+│   ├── migrations/           # PostgreSQL schema migration scripts
+│   ├── docker-compose.yml    # Full local multi-service orchestration
+│   ├── Dockerfile            # Container definition with Playwright & Python 3.11
+│   ├── requirements.txt      # Python dependencies
+│   └── init-db.sql           # Database initialization schema
+├── frontend/                 # Next.js 16 (React 19 & TypeScript) frontend
 │   ├── app/
-│   │   ├── routers/      # API endpoints
-│   │   ├── services/     # Business logic
-│   │   └── config.py     # Configuration
-│   ├── requirements.txt
-│   └── docker-compose.yml
+│   │   ├── components/       # UI components (Creator, Editor, Share, SSE)
+│   │   ├── edit-poster/      # In-browser visual poster editor page
+│   │   ├── jobs/             # Batch Jobs & Campaigns Monitoring Hub
+│   │   ├── templates/        # Template management & versioning page
+│   │   ├── hooks/            # Custom hooks (SSE streams, template generation)
+│   │   ├── lib/              # API clients, helpers & Topmate integration
+│   │   └── types/            # TypeScript interface definitions
+│   └── package.json          # Frontend dependencies & scripts
+├── docs/                     # Technical specifications & guides
+│   ├── API_DOCUMENTATION.md
+│   ├── DATABASE_SCHEMA.md
+│   ├── SETUP_GUIDE.md
+│   ├── TASKIQ_REDPANDA_ARCHITECTURE.md
+│   └── TEMPLATE_GENERATION_API.md
+├── scripts/                  # CLI test runners & utility scripts
+│   ├── quick_test.py
+│   ├── test_csv_job.py
+│   ├── test_template_generation.py
+│   ├── test_template_debug.py
+│   ├── upload_sample_template.py
+│   └── upload_and_test.py
+└── samples/                  # Sample CSVs, test payloads, and HTML templates
+    ├── sample_template_1080x1080.html
+    ├── test_template.html
+    ├── test_csv_with_userid.csv
+    └── test_generate.json
 ```
 
-## Prerequisites
+---
 
-- **Node.js** 18+ (for frontend)
-- **Docker** & **Docker Compose** (for backend)
-- **OpenRouter API Key** (for AI generation)
-- **AWS S3 Credentials** (optional, for image storage)
+## 🚀 Quick Start
 
-## Quick Start
+### Prerequisites
 
-### 1. Clone the Repository
+- **Docker & Docker Compose** (recommended for running all backend services together)
+- **Node.js 18+** & **npm** (for the frontend application)
+- **OpenRouter API Key** (for LLM generation with Gemini models)
 
-```bash
-git clone https://github.com/Jaisrinivasan23/Poster-Generation.git
-cd Poster-Generation
-```
+---
 
-### 2. Backend Setup (Docker)
+### Method A: Full Stack with Docker Compose (Recommended)
 
+1. **Clone the repository:**
+   ```bash
+   git clone https://github.com/Jaisrinivasan23/AI-Based-Poster-Generation-Tool.git
+   cd AI-Based-Poster-Generation-Tool
+   ```
+
+2. **Configure Backend Environment:**
+   Create a `.env` file in the `backend/` directory:
+   ```bash
+   cp backend/.env.example backend/.env
+   ```
+   Edit `backend/.env` with your API keys:
+   ```env
+   OPENROUTER_API_KEY=your_openrouter_api_key_here
+   DJANGO_API_URL=https://gcp.galactus.run
+   ```
+
+3. **Start All Backend Services:**
+   ```bash
+   cd backend
+   docker-compose up -d --build
+   ```
+   This automatically provisions:
+   - **PostgreSQL 15** on port `5433` (internal `5432`)
+   - **Redis 7** on port `6379`
+   - **RedPanda** (Kafka streaming) on port `19092` & Web Console on port `8080`
+   - **FastAPI Backend** on port `8000`
+   - **TaskIQ Parallel Workers** (4 background workers)
+
+4. **Start the Frontend:**
+   ```bash
+   cd ../frontend
+   npm install
+   npm run dev
+   ```
+   Open [http://localhost:3000](http://localhost:3000) in your browser.
+
+---
+
+### Method B: Local Development (Without Docker)
+
+#### 1. Backend Setup
 ```bash
 cd backend
+python3 -m venv venv
+source venv/bin/activate  # On Windows: venv\Scripts\activate
+pip install -r requirements.txt
+playwright install chromium
 
-# Create .env file with your credentials:
-# - OPENROUTER_API_KEY=your_openrouter_key
-# - DJANGO_API_URL=https://your-topmate-api.com
-# - AWS credentials (optional)
-
-# Start the backend
-docker-compose up -d --build
+# Launch the server
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-The backend will be available at `http://localhost:8000`
-
-### 3. Frontend Setup
-
+#### 2. Frontend Setup
 ```bash
 cd frontend
-
-# Install dependencies
 npm install
-
-# Start development server
 npm run dev
 ```
 
-The frontend will be available at `http://localhost:3000`
+---
 
-## Environment Variables
+## ⚙️ Environment Variables Reference
 
-### Backend (.env)
+### Backend (`backend/.env`)
 
-```env
-# Required
-OPENROUTER_API_KEY=sk-or-v1-xxxxx
+| Variable | Required | Default | Description |
+|----------|:--------:|---------|-------------|
+| `OPENROUTER_API_KEY` | **Yes** | — | OpenRouter API Key for AI generation |
+| `DJANGO_API_URL` | No | `https://gcp.galactus.run` | Topmate profile API base URL |
+| `BASE_URL` | No | `http://localhost:8000` | Public backend base URL |
+| `CORS_ORIGINS` | No | `http://localhost:3000,http://localhost:3001` | Allowed origins |
+| `POSTGRES_HOST` | No | `localhost` (or `postgres`) | PostgreSQL database host |
+| `POSTGRES_PORT` | No | `5433` (or `5432` in docker) | PostgreSQL database port |
+| `POSTGRES_DB` | No | `poster_generation` | Database name |
+| `POSTGRES_USER` | No | `poster_user` | Database user |
+| `POSTGRES_PASSWORD` | No | `2005` | Database password |
+| `REDIS_HOST` | No | `localhost` (or `redis`) | Redis host for TaskIQ broker |
+| `REDPANDA_BROKER` | No | `localhost:19092` | Kafka/RedPanda broker address |
+| `AWS_S3_BUCKET` | Optional | — | S3 bucket name for CDN uploads |
+| `AWS_ACCESS_KEY_ID` | Optional | — | AWS IAM Access Key |
+| `AWS_SECRET_ACCESS_KEY` | Optional | — | AWS IAM Secret Key |
+| `AWS_REGION` | Optional | `ap-south-1` | AWS S3 region |
 
-# Topmate API
-DJANGO_API_URL=https://gcp.galactus.run
+### Frontend (`frontend/.env.local`)
 
-# Optional - AWS S3 for image storage
-AWS_S3_BUCKET=your-bucket
-AWS_ACCESS_KEY_ID=your-key
-AWS_SECRET_ACCESS_KEY=your-secret
-AWS_REGION=ap-south-1
-S3_BASE_URL=https://your-bucket.s3.region.amazonaws.com
+| Variable | Required | Default | Description |
+|----------|:--------:|---------|-------------|
+| `NEXT_PUBLIC_BACKEND_API_URL` | No | `http://localhost:8000` | Backend API URL for client calls |
 
-# Server config
-BASE_URL=http://localhost:8000
-CORS_ORIGINS=http://localhost:3000,http://localhost:3001
-```
+---
 
-### Frontend (.env.local)
+## 📡 API Reference Summary
 
-```env
-# Optional - defaults to localhost:8000
-NEXT_PUBLIC_BACKEND_API_URL=http://localhost:8000
-```
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET` | `/health` | Service health status (DB, RedPanda, S3) |
+| `POST` | `/api/generate-poster` | Generate single poster or carousel from profile |
+| `GET` | `/api/generate-poster/{id}/stream` | SSE stream for real-time single generation |
+| `POST` | `/api/batch/jobs` | Submit a bulk generation job (CSV / usernames) |
+| `GET` | `/api/batch/jobs` | List all batch jobs with status filters |
+| `GET` | `/api/batch/jobs/{id}` | Get batch job status, progress & item counts |
+| `GET` | `/api/batch/jobs/{id}/results` | Get all generated poster URLs for a batch job |
+| `GET` | `/api/batch/jobs/{id}/stream` | SSE stream for real-time batch job progress |
+| `GET` | `/api/batch/jobs/{id}/logs` | Retrieve detailed execution logs for a job |
+| `POST` | `/api/batch/jobs/{id}/cancel` | Cancel an in-progress or queued batch job |
+| `GET` | `/api/batch/health` | Health check for Redis, DB, and RedPanda |
+| `GET` | `/api/templates` | List all saved templates with versions |
+| `POST` | `/api/templates/upload` | Upload a new HTML/CSS template |
+| `POST` | `/api/templates/generate` | Generate poster from template with custom data |
+| `POST` | `/api/analyze-prompt` | Analyze natural language prompt to suggest fields |
+| `POST` | `/api/analyze-design` | Extract design tokens from an uploaded reference image |
+| `POST` | `/api/export-poster` | Render and export HTML poster as PNG or PDF |
+| `POST` | `/api/upload-s3` | Upload image buffer directly to AWS S3 |
 
-## API Endpoints
+*For complete API schemas and request/response models, refer to [docs/API_DOCUMENTATION.md](docs/API_DOCUMENTATION.md).*
 
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/` | GET | Health check with Topmate API status |
-| `/api/generate-poster` | POST | Generate single poster |
-| `/api/generate-bulk` | POST | Generate bulk posters |
-| `/api/generate-template` | POST | Generate template with dummy data |
-| `/api/analyze-prompt` | POST | Analyze prompt for relevant fields |
-| `/api/export-poster` | POST | Export poster as PNG/PDF |
-| `/api/upload-s3` | POST | Upload image to S3 |
+---
 
-## Usage
+## 📐 Supported Poster Presets
 
-### Single Poster Creation
+| Preset | Dimensions | Aspect Ratio | Primary Use Case |
+|--------|:----------:|:------------:|------------------|
+| `instagram-square` | 1080 × 1080 | 1:1 | Instagram Feed, Square Posts |
+| `instagram-portrait` | 1080 × 1350 | 4:5 | Instagram Feed (Optimal Height) |
+| `instagram-story` | 1080 × 1920 | 9:16 | Instagram Stories, Reels, TikTok |
+| `linkedin-post` | 1200 × 1200 | 1:1 | LinkedIn Feed Carousels & Posts |
+| `twitter-post` | 1200 × 675 | 16:9 | X / Twitter In-Stream Images |
+| `facebook-post` | 1200 × 630 | 1.91:1 | Facebook Timeline Posts |
+| `a4-portrait` | 2480 × 3508 | 1:√2 | Print-ready High-Resolution Posters |
 
-1. Enter a Topmate username
-2. Describe the poster you want (e.g., "Create a poster showcasing my total bookings")
-3. Click **"Analyze Prompt & Fetch Relevant Data"**
-4. Review and select the data fields to include
-5. Optionally upload a reference image or select a template
-6. Click **"Generate Poster"**
+---
 
-### Bulk Generation
+## 🧪 Testing & Verification Scripts
 
-1. Switch to **"Bulk Generation"** mode
-2. Upload a CSV file with usernames
-3. Define your HTML template with placeholders
-4. Generate posters for all users
-
-## Tech Stack
-
-### Frontend
-- Next.js 14 (App Router)
-- TypeScript
-- Tailwind CSS
-- React Hooks
-
-### Backend
-- FastAPI (Python 3.11)
-- Playwright (HTML to PNG conversion)
-- OpenRouter API (AI generation - Gemini models)
-- boto3 (AWS S3)
-- Docker
-
-## Development
-
-### Run Backend Locally (without Docker)
+Useful scripts are located in the `scripts/` directory:
 
 ```bash
-cd backend
-python -m venv venv
-source venv/bin/activate  # or `venv\Scripts\activate` on Windows
-pip install -r requirements.txt
-playwright install chromium
-uvicorn app.main:app --reload --port 8000
+# 1. Quick sanity test for template generation endpoint
+python scripts/quick_test.py
+
+# 2. Test batch CSV job execution
+python scripts/test_csv_job.py
+
+# 3. Seed sample templates into the database
+python scripts/upload_sample_template.py
+
+# 4. Debug template generation with detailed error traces
+python scripts/test_template_debug.py
 ```
 
-### Build Frontend for Production
+Sample test data (CSVs and JSON payloads) can be found in `samples/`.
+
+---
+
+## 🛠️ Verification & Build Checks
+
+To verify both applications locally:
 
 ```bash
+# Backend syntax & import validation
+python3 -m compileall backend/app
+
+# Frontend production compilation
 cd frontend
 npm run build
-npm start
 ```
 
-## License
+---
 
-MIT License
+## 📄 License
 
+This project is licensed under the [MIT License](LICENSE).
