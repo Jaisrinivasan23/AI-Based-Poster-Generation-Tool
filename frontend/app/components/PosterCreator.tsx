@@ -243,6 +243,26 @@ export default function PosterCreator({ onBack }: PosterCreatorProps) {
     }
   }, []); // Only run on mount
 
+  // Persist newly generated posters to recent history
+  useEffect(() => {
+    if (posters && posters.length > 0 && posters[0]?.html) {
+      try {
+        const existing = localStorage.getItem('recentPostersHistory');
+        const history: any[] = existing ? JSON.parse(existing) : [];
+        const newItems = posters.map((p, idx) => ({
+          id: `hist_${Date.now()}_${idx}`,
+          poster: p,
+          timestamp: new Date().toISOString(),
+          username: topmateUsername || 'custom',
+        }));
+        const combined = [...newItems, ...history.filter(h => h.poster?.html !== posters[0]?.html)].slice(0, 30);
+        localStorage.setItem('recentPostersHistory', JSON.stringify(combined));
+      } catch (err) {
+        console.error('Failed to save to poster history:', err);
+      }
+    }
+  }, [posters, topmateUsername]);
+
 
   // Handle CSV file upload and parsing
   const handleCsvUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1382,9 +1402,19 @@ export default function PosterCreator({ onBack }: PosterCreatorProps) {
             </div>
 
             <div className="flex items-center gap-3">
-              {/* Templates Button - Only show in Admin mode */}
+              {/* Templates & Jobs Buttons - Only show in Admin mode */}
               {userMode === 'admin' && (
                 <>
+                  <button
+                    onClick={() => router.push('/jobs')}
+                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-medium transition-all flex items-center gap-2 shadow-sm"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
+                    </svg>
+                    Campaigns & Jobs
+                  </button>
+
                   <button
                     onClick={() => router.push('/templates')}
                     className="px-4 py-2 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white rounded-lg text-sm font-medium transition-all flex items-center gap-2 shadow-sm"
