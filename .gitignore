@@ -25,9 +25,10 @@ env/
 .env*.local
 !.env.example
 
-# IDE
+# IDE & AI tooling
 .vscode/
 .idea/
+.claude/
 *.swp
 *.swo
 *~
@@ -43,12 +44,16 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
-# Testing
+# Testing & Generated Output
 coverage/
 .nyc_output/
 .pytest_cache/
+test_*.png
+generated_*.png
 
 # Misc
 *.bak
+*.backup
 *.tmp
 *.temp
+

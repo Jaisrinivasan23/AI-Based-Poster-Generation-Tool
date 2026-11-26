@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Email Forge - AI Email Template Generator",
-  description: "Generate production-ready HTML email templates with AI",
+  title: "AI Poster Generation Tool - Topmate Social Posters",
+  description: "Create AI-powered social media posters and carousels from Topmate profiles, customized templates, and batch CSV jobs",
 };
 
 export default function RootLayout({
